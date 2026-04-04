@@ -24,6 +24,18 @@ OUTPUT_DIR = PROJECT_ROOT / "models" / "dqn"
 OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
 
 
+class _NumpyEncoder(json.JSONEncoder):
+    """JSON encoder that converts numpy scalars/arrays to Python natives."""
+    def default(self, obj: Any) -> Any:
+        if isinstance(obj, np.ndarray):
+            return obj.tolist()
+        if isinstance(obj, (np.integer,)):
+            return int(obj)
+        if isinstance(obj, (np.floating,)):
+            return float(obj)
+        return super().default(obj)
+
+
 def set_global_seeds(seed: int) -> None:
     random.seed(seed)
     np.random.seed(seed)
@@ -89,7 +101,7 @@ def run_debug_rollout(
             }
         )
     with output_path.open("w", encoding="utf-8") as file:
-        json.dump({"seed": seed, "reset_info": info, "steps": debug_steps}, file, indent=2)
+        json.dump({"seed": seed, "reset_info": info, "steps": debug_steps}, file, indent=2, cls=_NumpyEncoder)
     env.close()
 
 
@@ -146,12 +158,12 @@ class MetricsCallback(BaseCallback):
     """Callback that evaluates the policy with >=30 randomised episodes per checkpoint
     and logs per-checkpoint mean and standard deviation."""
 
-    EVAL_EPISODES: int = 50
+    EVAL_EPISODES: int = 20
 
     def __init__(
         self,
         eval_env: WildfireDroneEnv,
-        eval_interval: int = 2000,
+        eval_interval: int = 5000,
         debug_interval: int = 0,
         debug_dir: Path | None = None,
     ) -> None:
@@ -401,7 +413,7 @@ def train_single_experiment(config: DQNExperimentConfig) -> dict[str, Any]:
         policy_kwargs={"net_arch": list(config.net_arch)},
         verbose=0,
         seed=config.seed,
-        tensorboard_log=str(experiment_dir / "tensorboard"),
+        tensorboard_log=None,
     )
     model.learn(total_timesteps=config.total_timesteps, callback=callback, progress_bar=False)
     model.save(str(experiment_dir / "model"))

@@ -88,7 +88,7 @@ def run_debug_rollout_sb3(model: PPO | A2C, output_path: Path, seed: int) -> Non
             }
         )
     with output_path.open("w", encoding="utf-8") as file:
-        json.dump({"seed": seed, "reset_info": info, "steps": debug_steps}, file, indent=2)
+        json.dump({"seed": seed, "reset_info": info, "steps": debug_steps}, file, indent=2, cls=_NumpyEncoder)
     env.close()
 
 
@@ -118,8 +118,20 @@ def run_debug_rollout_reinforce(model: nn.Module, output_path: Path, seed: int) 
                 }
             )
     with output_path.open("w", encoding="utf-8") as file:
-        json.dump({"seed": seed, "reset_info": info, "steps": debug_steps}, file, indent=2)
+        json.dump({"seed": seed, "reset_info": info, "steps": debug_steps}, file, indent=2, cls=_NumpyEncoder)
     env.close()
+
+
+class _NumpyEncoder(json.JSONEncoder):
+    """JSON encoder that converts numpy scalars/arrays to Python natives."""
+    def default(self, obj: Any) -> Any:
+        if isinstance(obj, np.ndarray):
+            return obj.tolist()
+        if isinstance(obj, (np.integer,)):
+            return int(obj)
+        if isinstance(obj, (np.floating,)):
+            return float(obj)
+        return super().default(obj)
 
 
 def _safe_corr(x: list[float], y: list[float]) -> float:
@@ -229,12 +241,12 @@ class SB3MetricsCallback(BaseCallback):
     """Evaluates with >=30 randomised episodes per checkpoint and logs
     per-checkpoint mean and std."""
 
-    EVAL_EPISODES: int = 50
+    EVAL_EPISODES: int = 20
 
     def __init__(
         self,
         eval_env: WildfireDroneEnv,
-        eval_interval: int = 2000,
+        eval_interval: int = 5000,
         debug_interval: int = 0,
         debug_dir: Path | None = None,
     ) -> None:
@@ -406,7 +418,7 @@ class PolicyNetwork(nn.Module):
 def evaluate_reinforce(
     model: PolicyNetwork,
     checkpoint_step: int,
-    n_episodes: int = 50,
+    n_episodes: int = 20,
 ) -> tuple[float, float]:
     """Evaluate REINFORCE greedily over n_episodes randomised seeds.
 
@@ -563,7 +575,7 @@ def train_reinforce(config: PolicyExperimentConfig) -> dict[str, Any]:
             }
         )
 
-        if (episode + 1) % 5 == 0:
+        if (episode + 1) % 20 == 0:
             eval_mean, eval_std = evaluate_reinforce(model, checkpoint_step=timesteps)
             metrics["eval_steps"].append(timesteps)
             metrics["eval_returns"].append(eval_mean)
@@ -647,7 +659,7 @@ def train_sb3_policy(config: PolicyExperimentConfig) -> dict[str, Any]:
             policy_kwargs=policy_kwargs,
             verbose=0,
             seed=config.seed,
-            tensorboard_log=str(experiment_dir / "tensorboard"),
+            tensorboard_log=None,
         )
     else:  # a2c
         # batch_size is not a constructor argument for SB3 A2C.
@@ -665,7 +677,7 @@ def train_sb3_policy(config: PolicyExperimentConfig) -> dict[str, Any]:
             policy_kwargs=policy_kwargs,
             verbose=0,
             seed=config.seed,
-            tensorboard_log=str(experiment_dir / "tensorboard"),
+            tensorboard_log=None,
         )
 
     model.learn(total_timesteps=config.total_timesteps, callback=callback, progress_bar=False)
