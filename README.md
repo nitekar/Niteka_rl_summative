@@ -41,7 +41,6 @@ project_root/
 ├── generate_plots.py       # Regenerate all figures from saved metrics
 ├── main.py                 # Training entry point + FastAPI inference server
 ├── report.md               # Full technical report with all 40 experiment results
-├── VIDEO_SCRIPT.md         # 3-minute demo video script
 └── requirements.txt
 ```
 
